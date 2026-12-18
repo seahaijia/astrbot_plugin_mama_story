@@ -6,6 +6,12 @@
 
 当前版本：`1.3.0`。
 
+## 搭配使用
+
+- 本插件必须搭配 **妈妈专属记忆**（`astrbot_plugin_mama_memory`）一起使用：https://github.com/seahaijia/astrbot_plugin_mama_memory
+- 两个插件版本需保持一致，当前配套版本均为 **v1.3.0**。
+- 只安装本插件时，记忆读写、成长提案持久化等联动功能不可用；请把两个插件目录一起放入 AstrBot 的 `data/plugins/`。
+
 ### v1.3.0 更新说明（管理页视觉统一 + 配套插件改名）
 - **管理页统一视觉规范**：与妈妈专属记忆共用同一套银镜霁蓝 token（浅色基准 + `prefers-color-scheme: dark` 深湖蓝），统一字体/字号/字重/行高、圆角/阴影/边框/间距、按钮/输入框/下拉框/标签/弹窗、状态色、加载/成功/警告/错误反馈、空状态与响应式断点（1050/860/720/480）。
 - **统一线性 SVG 图标**：24×24 viewBox、1.75 描边、圆头圆角、currentColor，内联 `<symbol>` 雪碧图；品牌图标为圆角渐变 tile（书页 + 书签带），并作为页面 favicon 内联。
@@ -40,12 +46,6 @@
 - **稳定前缀 / 动态尾部拆分**：将低频变化的 `故事规则`、`固定设定`、`滚动摘要` 包裹在 `<!-- MAMA_STORY_PREFIX_BEGIN -->` / `<!-- MAMA_STORY_PREFIX_END -->` 标记中写入 `system_prompt`（幂等替换，不会每轮叠加），提升前缀缓存命中率；每轮变化或按需触发的 `当前剧情`、`已确认事实`、`相关设定` 与动态 `篇幅控制（150/300 字）` 仍通过 `extra_user_content_parts` 临时尾部注入。
 - **去除重复近期对话**：AstrBot 宿主已通过 `req.contexts` 传递可缓存的近期对话历史；当宿主历史可用时，Story 不再向注入块重复塞入 `RecentTurns`，避免无谓的 Token 消耗与缓存失效。本地 `StoryState.recent_turns` 仍正常保留，供 `/戏外` 与滚动摘要使用。
 - **与记忆插件配合**：若由 Story 动态控制 `150/300` 字篇幅（`/篇幅 短|长|自动`），请确保「妈妈专属记忆」配置中的 `reply_char_limit` 设为 `0`。
-
-## 搭配使用
-
-- 本插件必须搭配 **妈妈专属记忆**（`astrbot_plugin_mama_memory`）一起使用：https://github.com/seahaijia/astrbot_plugin_mama_memory
-- 两个插件版本需保持一致，当前配套版本均为 **v1.3.0**。
-- 只安装本插件时，记忆读写、成长提案持久化等联动功能不可用；请把两个插件目录一起放入 AstrBot 的 `data/plugins/`。
 
 ## 1. 能力范围
 
