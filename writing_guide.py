@@ -9,11 +9,10 @@
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 from typing import Any
+from astrbot.api import logger
 
-LOGGER = logging.getLogger(__name__)
 ASSET_PATH = Path(__file__).resolve().parent / "assets" / "writing_materials.json"
 DEFAULT_MAX_ENTRIES = 2
 DEFAULT_MAX_CHARS = 240
@@ -24,7 +23,7 @@ def load_writing_materials(path: Path | None = None) -> list[dict[str, Any]]:
     try:
         raw = json.loads(target.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001
-        LOGGER.warning("writing materials load failed: %s", type(exc).__name__)
+        logger.warning("writing materials load failed: %s", type(exc).__name__)
         return []
     if not isinstance(raw, list):
         return []

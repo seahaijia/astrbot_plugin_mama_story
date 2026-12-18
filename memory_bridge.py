@@ -11,15 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import logging
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Protocol
+from astrbot.api import logger
 
 from .models import Mode
 from .paths import utc_now
 from .status import OperationResult, OperationStatus
 
-LOGGER = logging.getLogger(__name__)
 DEFAULT_TIMEOUT_SECONDS = 1.5
 TEST_ALLOWED_NAMESPACES = frozenset({"global_persona"})
 
@@ -240,10 +239,10 @@ class MemoryBridge:
                 timeout=self.timeout_seconds,
             )
         except asyncio.TimeoutError:
-            LOGGER.warning("memory query timed out; continuing without external memory")
+            logger.warning("memory query timed out; continuing without external memory")
             return []
         except Exception:
-            LOGGER.exception("memory query failed; continuing without external memory")
+            logger.exception("memory query failed; continuing without external memory")
             return []
         if not isinstance(result, (list, tuple)):
             return []
@@ -324,7 +323,7 @@ class MemoryBridge:
         except asyncio.TimeoutError:
             return _fail(OperationStatus.SKIPPED, "SOURCE_VERIFY_TIMEOUT", "confirmed fact lookup timed out")
         except Exception:
-            LOGGER.exception("confirmed fact lookup failed")
+            logger.exception("confirmed fact lookup failed")
             return _fail(OperationStatus.SKIPPED, "SOURCE_FACT_UNVERIFIABLE", "confirmed fact lookup failed")
         if not isinstance(fact, dict):
             return _fail(

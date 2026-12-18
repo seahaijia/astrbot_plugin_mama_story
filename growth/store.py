@@ -13,16 +13,15 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import random
 import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
+from astrbot.api import logger
 
 from .text import now_iso, payload_hash
 
-LOGGER = logging.getLogger(__name__)
 
 OUTBOX_STATUSES = frozenset(
     {

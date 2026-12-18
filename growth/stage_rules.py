@@ -15,14 +15,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
+from astrbot.api import logger
 
 from ..paths import validate_script_id
 
-LOGGER = logging.getLogger(__name__)
 
 MAX_RULE_CHARS = 30_000
 PUBLISHED_STATUS = "published"
@@ -215,9 +214,9 @@ def _script_content_hash(data: dict[str, Any]) -> str:
 class StageRuleProvider:
     """Load stage rules from Memory's formal read-only ``get_script`` API."""
 
-    def __init__(self, memory: Any, logger: logging.Logger | None = None) -> None:
+    def __init__(self, memory: Any, log: Any | None = None) -> None:
         self._memory = memory
-        self.logger = logger or LOGGER
+        self.logger = log or logger
         # Runtime-only record of the last successfully read version per script.
         # It is not persisted to Story's database or story meta.
         self._seen_versions: dict[str, tuple[int, str]] = {}

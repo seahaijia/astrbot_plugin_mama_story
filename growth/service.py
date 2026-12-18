@@ -11,11 +11,11 @@ Design boundary:
 from __future__ import annotations
 
 import json
-import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from astrbot.api import logger
 
 from ..models import Mode
 from ..paths import IdentityError, require_prod_identity
@@ -26,7 +26,6 @@ from .stage_rules import StageRuleProvider
 from .store import GrowthStore
 from .text import content_hash, extract_json_object, sha8
 
-LOGGER = logging.getLogger(__name__)
 
 FIXED_DOC_IDS = ("core_persona",)
 DOC_TITLES = {
@@ -78,7 +77,7 @@ class GrowthService:
         router: Any,
         config: dict[str, Any],
         provider_getter: Any,
-        logger: logging.Logger | None = None,
+        logger_override: Any | None = None,
     ) -> None:
         self.context = context
         self.store = store
@@ -88,7 +87,7 @@ class GrowthService:
         self.router = router
         self.config = config or {}
         self.provider_getter = provider_getter
-        self.logger = logger or LOGGER
+        self.logger = logger_override or logger
         self.enabled = bool(self.config.get("growth_enabled", False))
         self.prod_platform_ids = _parse_platform_ids(
             self.config.get("growth_prod_platform_ids")
@@ -101,7 +100,7 @@ class GrowthService:
         if self.max_interval < self.min_interval:
             self.max_interval = self.min_interval
         self.manual_cooldown = timedelta(minutes=10)
-        self.stage_rules = StageRuleProvider(self.memory, logger=self.logger)
+        self.stage_rules = StageRuleProvider(self.memory, log=self.logger)
 
     def legacy_config_warnings(self) -> list[str]:
         """Return explicit deprecation notices for retired local-scan config."""
