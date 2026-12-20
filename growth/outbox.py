@@ -15,16 +15,17 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from astrbot.api import logger
 
 from .notify import NotificationSender
 from .store import GrowthStore
 from .text import now_iso
 
+LOGGER = logging.getLogger(__name__)
 
 LEASE_SECONDS = 60
 SEND_TIMEOUT_SECONDS = 15
@@ -99,7 +100,7 @@ class NotifyOutbox:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                logger.exception("growth outbox maintenance tick failed")
+                LOGGER.exception("growth outbox maintenance tick failed")
             try:
                 await asyncio.wait_for(
                     self._stop.wait(), timeout=self.tick_seconds
@@ -131,7 +132,7 @@ class NotifyOutbox:
             return
         for row in new_rows:
             self._orphan_warned.add(int(row.get("id") or 0))
-        logger.warning(
+        LOGGER.warning(
             "growth outbox orphan rows (next_retry_at IS NULL): %s",
             [
                 {
@@ -158,7 +159,7 @@ class NotifyOutbox:
             ):
                 continue
             if not self.store.mark_call_started(int(row["id"]), claimer, now):
-                logger.warning(
+                LOGGER.warning(
                     "growth outbox claim lost before call: id=%s", row["id"]
                 )
                 continue
@@ -433,7 +434,7 @@ class NotifyOutbox:
         actor_umo: str = "",
         tenant: str = "",
     ) -> None:
-        logger.info(
+        LOGGER.info(
             "growth outbox manual resend: outbox_id=%s ref_type=%s ref_id=%s "
             "actor_umo=%s tenant=%s request_key=%s old_status=%s "
             "new_status=%s result=%s resend_count=%s attempts=%s error=%s",

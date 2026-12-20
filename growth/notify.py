@@ -8,11 +8,12 @@ not raise.
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Protocol
-from astrbot.api import logger
 
 from .text import truncate
 
+LOGGER = logging.getLogger(__name__)
 
 
 class NotificationSender(Protocol):

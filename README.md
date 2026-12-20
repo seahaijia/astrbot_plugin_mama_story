@@ -4,13 +4,28 @@
 
 > 插件显示名称「妈妈的故事」，内部插件标识与目录名固定为 `astrbot_plugin_mama_story`，数据目录、API 路由前缀与配置键均以此为准。
 
-当前版本：`1.3.0`。
+当前版本：`1.3.2`。
 
 ## 搭配使用
 
 - 本插件必须搭配 **妈妈专属记忆**（`astrbot_plugin_mama_memory`）一起使用：https://github.com/seahaijia/astrbot_plugin_mama_memory
-- 两个插件版本需保持一致，当前配套版本均为 **v1.3.0**。
+- 本插件当前版本为 **v1.3.2**，随机故事路线完全由本插件承担，不依赖记忆插件的临场空间或事件池。
+- 视觉桥接（v1.3.2 新增，默认关闭）可选搭配 **妈妈的多媒体**（`astrbot_plugin_mama_multimedia` v1.1.0，`VISUAL_API_VERSION = "1.1"`）与其下游 **豆包绘图**（`astrbot_plugin_doubao_painter`）；仅通过公共 `visual_api` 调用，不读写多媒体/豆包插件的内部数据库或私有属性。
 - 只安装本插件时，记忆读写、成长提案持久化等联动功能不可用；请把两个插件目录一起放入 AstrBot 的 `data/plugins/`。
+
+### v1.3.2 更新说明（Story → 多媒体视觉桥接 + 随机剧情闭环规则）
+- **新增视觉桥接客户端 `visual_client.py`**：通过 `context.get_registered_star("astrbot_plugin_mama_multimedia")` 惰性发现 `plugin.visual_api`，校验插件已启用、`activated`、`VISUAL_API_VERSION == "1.1"` 与 `api.available()`；提供 `available()`、`search_assets(...)`、`request_visual(prompt, characters, image_ids=None, request_id=None)`。`characters` 只接受 `gaga` / `suzhiwan` / `duo`，必须显式传入、不猜测；任何不可用、异常、冷却（`COOLDOWN`）或素材缺失都原样透传底层的 `error_code` / `error`，不伪造成功，也不阻断正常对话。
+- **新增总开关 `visual_bridge_enabled`（默认 `false`）**：关闭时桥接不发起任何请求；开启后管理员可用 `/妈妈故事 配图测试 <伽伽|苏知晚|双人> <剧情描述>` 完整验证 `story -> visual_client -> multimedia.visual_api -> doubao_painter` 链路（仅验证，不写故事状态、不写长期记忆）。
+- **预留剧情配图钩子 `maybe_request_scene_visual(...)`**：保守触发，遵守 30 分钟全局冷却；`visual_bridge_enabled=false`、multimedia 未加载/未就绪、处于冷却期时静默记日志并跳过，不向对话层抛异常。
+- **静态前缀块的随机剧情闭环规则**：在 `故事规则`（`RulesProvider`，位于 `<!-- MAMA_STORY_PREFIX_BEGIN -->` 稳定前缀块）追加要求——苏知晚主动抛出的随机事件/突发状况（陌生来电、短信、敲门、偶遇等）必须在当前或下一轮直接交代对方身份、来意与关键内容，推进到伽伽只需回应的具体节点；严禁留白甩给用户续写，严禁在同一动作/问句上复读。
+- **边界**：未改动 `context_assembler.py` 的稳定前缀/动态尾巴拆分结构，未新增第二套事件引擎；不改动 `astrbot_plugin_mama_memory`、`astrbot_plugin_mama_multimedia`、`astrbot_plugin_doubao_painter` 三个插件。
+
+### v1.3.1 更新说明（成长反思放宽 + 随机故事路线由苏知晚主导）
+- **成长反思改为「她提我批」**：反思提示词改为默认主动提出成长提案（`change=true`），不再自我审查、不再要求证据十拿九稳；新增情绪反应、相处方式、边界松动、认知变化、习惯细节、偏好执念等都可提炼为新增/补充/修正，可小改也可大改；只有确实没有任何可写线索时才允许 `change=false`；提案是否采纳仍完全由主人审批决定。
+- **成长反思读取更多真实剧情**：反思上下文改为通过 StoryStore 读取最近约 50 轮真实对话（最多 100 条记录，单条约 500 字，总长约 16000 字），不再只依赖 `view.recent_turns` 的 12 行；滚动摘要过期时会明确标注「摘要已过期，仅作背景；以最近剧情回合为准」。
+- **放宽提案校验**：移除 `new_content` 短于原文 50% 就被判为「可能被截断」的拦截，提案照常生成交给主人审批；`change` 兼容布尔值与 `"false"/"0"/"no"` 字符串。
+- **随机故事路线改由苏知晚主导**：即兴大纲生成提示词改为输出「发生什么 → 苏知晚当场怎么做 → 把局面带向哪里」的完整路线（60～110 字）；注入文案改为「本轮随机故事路线（由苏知晚主导推进）」，要求她主动采取具体行动把伽伽卷进来，禁止只写环境响动或丢出「谁啊/怎么办/你说呢」等把事件抛回给玩家；同一条路线跨轮继续推进，自然收尾后可一句带过。
+- **前缀缓存拆分结构保持不变**：`STABLE_PREFIX_SECTIONS`（Rules / StableLore / Summary，写入 `system_prompt`）与 `DYNAMIC_TAIL_SECTIONS`（PlotState / Facts / Lore / RecentTurns / Memory / Candidates，临时尾巴）及 `split_story_context`、`_inject_stable_story_prefix` 逻辑均未改动；随机故事路线仍拼在原动态尾巴的 `tail_parts` 中注入。
 
 ### v1.3.0 更新说明（管理页视觉统一 + 配套插件改名）
 - **管理页统一视觉规范**：与妈妈专属记忆共用同一套银镜霁蓝 token（浅色基准 + `prefers-color-scheme: dark` 深湖蓝），统一字体/字号/字重/行高、圆角/阴影/边框/间距、按钮/输入框/下拉框/标签/弹窗、状态色、加载/成功/警告/错误反馈、空状态与响应式断点（1050/860/720/480）。
@@ -66,7 +81,7 @@
 | 系统 | Windows 10（当前验证环境） |
 | 对话模型 | AstrBot 当前会话/默认文本 provider（滚动摘要、成长反思时调用） |
 | 依赖 | 仅使用 Python 标准库与 AstrBot 宿主能力，无额外第三方依赖（见 `requirements.txt`） |
-| 可选协作插件 | `astrbot_plugin_mama_memory`（妈妈专属记忆） |
+| 可选协作插件 | `astrbot_plugin_mama_memory`（妈妈专属记忆）；`astrbot_plugin_mama_multimedia` v1.1.0 + `astrbot_plugin_doubao_painter`（视觉桥接，默认关闭） |
 
 ## 3. 安装
 
@@ -101,10 +116,11 @@
 | `growth_reflection_interval_min` | `10` | 自动反思最小间隔（轮） |
 | `growth_reflection_interval_max` | `15` | 自动反思最大间隔（轮） |
 | `growth_auto_tick_seconds` | `120` | 成长通知 Outbox 维护周期（秒）：租约恢复、到期回队、领取发送 |
-| `blocked_platforms` | `dafeiyu2` | 屏蔽的平台 ID（逗号分隔），这些平台的会话不进入 Story |
+| `blocked_platforms` | 空 | 屏蔽的平台 ID（逗号分隔，留空不屏蔽），这些平台的会话不进入 Story |
 | `improv_outline_enabled` | `true` | 启用即兴剧情大纲（替代旧 `free_play_mode`）；后台低频生成可选灵感，放入动态尾巴 |
 | `improv_outline_interval_turns` | `4` | 即兴剧情大纲刷新间隔（2–10 轮）；场景/阶段/地点变化时也会刷新 |
 | `writing_materials_enabled` | `true` | 只读内置 13 条写作素材；按关键词每轮最多命中 2 条放入动态尾巴，不进入固定前缀 |
+| `visual_bridge_enabled` | `false` | Story → 妈妈多媒体视觉桥接总开关（默认关闭）；开启后允许管理员使用 `配图测试` 并启用预留的剧情配图钩子，遵守豆包绘图 30 分钟全局冷却 |
 
 ## 5. 聊天指令
 
@@ -128,7 +144,13 @@
 | `妈妈故事 归档` | 归档当前活动故事并解除活动绑定（数据不删除） |
 | `妈妈故事 恢复归档 <story_id> [确认]` | 恢复已归档故事；未带「确认」时只返回提示 |
 
-### 5.2 快照
+### 5.2 视觉桥接测试（`visual_bridge_enabled` 默认关闭）
+
+| 指令 | 说明 |
+|---|---|
+| `妈妈故事 配图测试 <伽伽\|苏知晚\|双人> <剧情描述>` | 管理员/测试入口：完整走 `story -> visual_client -> multimedia.visual_api -> doubao_painter`，仅验证链路，不写故事状态、不写长期记忆；成功返回图片路径等底层字段，失败原样返回 `error_code` / `error`（如 `COOLDOWN`、`DOUBAO_UNAVAILABLE`、`MULTIMEDIA_UNAVAILABLE`） |
+
+### 5.3 快照
 
 | 指令 | 说明 |
 |---|---|
@@ -138,7 +160,7 @@
 | `妈妈故事 快照 恢复 <snapshot_id>` | 只展示恢复警告与确认方式 |
 | `妈妈故事 快照 恢复 <snapshot_id> 确认` | 二次确认后执行恢复（生成新 generation） |
 
-### 5.3 成长审批（`/成长`，别名 `growth`）
+### 5.4 成长审批（`/成长`，别名 `growth`）
 
 | 指令 | 说明 |
 |---|---|
@@ -214,7 +236,7 @@ mama_story/
 |---|---|
 | 管理页提示「暂无私聊会话记录」 | 先在 QQ 私聊发送一条消息，或发送「妈妈故事 状态」以登记会话 UMO |
 | 管理页提示「Story 服务未就绪」 | 插件尚未完成初始化，查看 AstrBot 日志中的 `Mama Story stage5 initialized` / 初始化异常 |
-| 提示「该平台已屏蔽」 | 该 UMO 的平台 ID 在 `blocked_platforms` 中（默认屏蔽 `dafeiyu2`） |
+| 提示「该平台已屏蔽」 | 该 UMO 的平台 ID 在 `blocked_platforms` 中（按配置屏蔽，默认不屏蔽） |
 | 提示「当前 Memory 没有亮绿灯启用的剧本」 | 在「妈妈专属记忆」管理页的剧本列表中打开对应剧本的绿灯开关，或手动填写 `script_id` |
 | 成长按钮提示「成长功能未开启」 | 在插件配置中开启 `growth_enabled` 后重载插件 |
 | 滚动摘要长时间未更新 | 摘要每 `summary_interval_turns`（默认 18）轮才尝试一次；确认当前对话 provider 可用 |

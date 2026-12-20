@@ -13,10 +13,11 @@ role, and never caches a handle across a Memory reload longer than a successful
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
-from astrbot.api import logger
 
+LOGGER = logging.getLogger(__name__)
 
 MEMORY_PLUGIN_NAME = "astrbot_plugin_mama_memory"
 PING_CACHE_SECONDS = 30.0
@@ -57,7 +58,7 @@ class MemoryClient:
         try:
             meta = self.context.get_registered_star(MEMORY_PLUGIN_NAME)
         except Exception:
-            logger.warning("Memory plugin lookup failed", exc_info=True)
+            LOGGER.warning("Memory plugin lookup failed", exc_info=True)
             return None
         if meta is None:
             return None
@@ -70,7 +71,7 @@ class MemoryClient:
         try:
             service = get_service()
         except Exception:
-            logger.warning("Memory get_service failed", exc_info=True)
+            LOGGER.warning("Memory get_service failed", exc_info=True)
             return None
         if service is None:
             return None
@@ -112,10 +113,10 @@ class MemoryClient:
             fn = getattr(service, method)
             result = fn(self._handle, *args, **kwargs)
         except MemoryUnavailable as exc:
-            logger.warning("Memory service unavailable: %s", exc)
+            LOGGER.warning("Memory service unavailable: %s", exc)
             return _unavailable(str(exc))
         except Exception as exc:
-            logger.warning("Memory call failed: %s", type(exc).__name__, exc_info=True)
+            LOGGER.warning("Memory call failed: %s", type(exc).__name__, exc_info=True)
             self.invalidate()
             return _unavailable(f"{type(exc).__name__}")
         if not isinstance(result, dict):

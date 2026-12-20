@@ -1,11 +1,11 @@
-"""独立管理页面的后端 API（Story 1.3.0）。"""
+"""独立管理页面的后端 API（Story 1.3.2）。"""
 
 from __future__ import annotations
 
+import logging
 import shutil
 import uuid
 from typing import Any
-from astrbot.api import logger
 
 from quart import request
 
@@ -14,6 +14,7 @@ from .scene_brief import build_scene_brief
 
 PLUGIN_NAME = "astrbot_plugin_mama_story"
 PREFIX = f"/{PLUGIN_NAME}/page"
+_LOG = logging.getLogger(__name__)
 
 
 def ok(data: Any = None) -> dict[str, Any]:
@@ -94,7 +95,7 @@ class StoryPageAPI:
                         if u and ":" in u and not self.plugin._is_blocked_umo(u):
                             mapping.setdefault(session_hash_for(u), u)
         except Exception:
-            logger.warning("Failed to load known UMO map", exc_info=True)
+            _LOG.warning("Failed to load known UMO map", exc_info=True)
         return mapping
 
     async def _list_sessions(self) -> list[dict[str, Any]]:
@@ -161,7 +162,7 @@ class StoryPageAPI:
                 active_script_id = self.growth.memory.get_active_script_id()
             return ok(
                 {
-                    "version": "1.3.0",
+                    "version": "1.3.2",
                     "sessions": sessions,
                     "current_umo": umo,
                     "memory_ok": memory_ok,
@@ -179,7 +180,7 @@ class StoryPageAPI:
                 }
             )
         except Exception as exc:  # noqa: BLE001
-            logger.exception("Story page overview failed")
+            _LOG.exception("Story page overview failed")
             return err(str(exc))
 
     async def stories_list(self):
@@ -343,7 +344,7 @@ class StoryPageAPI:
                 elif script_id:
                     delete_diary = True
             except Exception:
-                logger.warning("Failed to resolve story script before delete", exc_info=True)
+                _LOG.warning("Failed to resolve story script before delete", exc_info=True)
             if scope.story_root.exists():
                 shutil.rmtree(scope.story_root)
             memory_reset = None
@@ -353,7 +354,7 @@ class StoryPageAPI:
                 memory_reset = reset_res
                 diary_deleted = reset_res.get("code") in {"SAVED", "ALREADY_SAVED"}
                 if not diary_deleted:
-                    logger.warning(
+                    _LOG.warning(
                         "Story %s deleted but memory/diary cleanup failed: %s",
                         story_id,
                         reset_res.get("reason") or reset_res.get("code"),
@@ -456,7 +457,7 @@ class StoryPageAPI:
                     ),
                 }
             except Exception:
-                logger.warning("Story writing materials status lookup failed", exc_info=True)
+                _LOG.warning("Story writing materials status lookup failed", exc_info=True)
             return ok(
                 {
                     "story_id": meta.story_id,
@@ -530,7 +531,7 @@ class StoryPageAPI:
             try:
                 last_reflection = await self.growth.get_reflection_state(umo)
             except Exception:
-                logger.warning("Story growth reflection state lookup failed", exc_info=True)
+                _LOG.warning("Story growth reflection state lookup failed", exc_info=True)
             return ok(
                 {
                     "umo": umo,

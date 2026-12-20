@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ from .story_service import StoryService
 from .story_store import StoryStore
 from .summary_policy import SummaryPolicy, normalize_summary_names
 from .turn_orchestrator import TurnOrchestrator
+from .visual_client import ALLOWED_CHARACTERS, VisualClient
 from .writing_guide import (
     format_writing_materials_block,
     load_writing_materials,
@@ -47,7 +49,7 @@ from .writing_guide import (
 )
 
 PLUGIN_NAME = "astrbot_plugin_mama_story"
-PLUGIN_VERSION = "1.3.0"
+PLUGIN_VERSION = "1.3.2"
 
 
 class MamaStoryPlugin(Star):
@@ -63,6 +65,8 @@ class MamaStoryPlugin(Star):
         self._summary_policy: SummaryPolicy | None = None
         self._orchestrator: TurnOrchestrator | None = None
         self._memory: MemoryBridge | None = None
+        self._visual: VisualClient | None = None
+        self._visual_last_request_monotonic: float | None = None
         self._growth: GrowthService | None = None
         self._command_enabled = bool(self.config.get("enable_story_command", True))
         self._length_mode_overrides: dict[str, str] = {}
@@ -92,6 +96,7 @@ class MamaStoryPlugin(Star):
             DisabledMemoryPort(),
             fact_resolver=self._resolve_confirmed_fact,
         )
+        self._visual = VisualClient(self.context)
         self._assembler = ContextAssembler()
         summary_interval = int(self.config.get("summary_interval_turns", 18))
         if not 15 <= summary_interval <= 20:
@@ -164,6 +169,7 @@ class MamaStoryPlugin(Star):
         if getattr(self, "_growth", None) is not None:
             await self._growth.terminate()
             self._growth = None
+        self._visual = None
         self._state = "closed"
         self.logger.info("Mama Story stage5 terminated")
 
@@ -188,6 +194,10 @@ class MamaStoryPlugin(Star):
             "improv_outline_interval_turns": self._improv_outline_interval(),
             "writing_materials_enabled": self._writing_materials_enabled(),
             "writing_materials_count": len(self._writing_materials),
+            "visual_bridge_enabled": self._visual_bridge_enabled(),
+            "visual_bridge_available": bool(
+                self._visual is not None and self._visual.available()
+            ),
             "memory_port": self._memory.port_name if self._memory else None,
             "memory_enabled": False,
             "growth": growth,
@@ -440,10 +450,19 @@ class MamaStoryPlugin(Star):
         if not text:
             return ""
         return (
-            "## 即兴剧情大纲（可选灵感，不是固定剧情）\n"
+            "## 本轮随机故事路线（由苏知晚主导推进）\n"
             f"- {text}\n"
-            "- 这是供本轮临场发挥参考的简短即兴灵感，可以自然采用、改写或因当前对话更自然而忽略；"
-            "不要生硬照搬，不要因此跳过当前对话、替伽伽决定反应或篡改已发生剧情。"
+            "- 这条路线是当前要由苏知晚带头演出来的随机小故事，不是可忽略的摆设。\n"
+            "- 如果它还没发生：本轮就由她亲自带起来并落地，写出她主动采取的具体行动"
+            "（接话、做决定、替对方定下安排、起身、拿过东西、改道、带人走、当场处理来电/来客等），"
+            "把局面拉进这条路线，并带着伽伽一起走，让伽伽被卷进来；"
+            "不得因为当前在聊别的事就跳过，可以先用一句话收住眼前话题，再自然把它带出来。\n"
+            "- 如果前几轮她已经开始推进这条路线：本轮顺着她已经做出的安排继续往下推，"
+            "不要重新来一遍，也不要把它忘掉。\n"
+            "- 禁止把事件抛给伽伽：不得只写「电话响了/有人来了/怎么回事」或丢出「谁啊」「怎么办」「你说呢」「你去看看」之类的疑问、选项就停下等伽伽接球；"
+            "也不得只渲染环境动静而没有苏知晚自己的主导动作。\n"
+            "- 可以自然改写细节，不必逐字照搬；如果这件事已经自然收尾或与眼前场景实在不兼容，可一句带过再回到当前对话；"
+            "不要替伽伽决定反应或台词，也不要篡改已发生剧情。"
         )
 
     @staticmethod
@@ -607,20 +626,25 @@ class MamaStoryPlugin(Star):
                 if val:
                     plot_lines.append(f"{label}：{val}")
             prompt = (
-                "请根据下面的当前剧情，生成一条给角色扮演模型参考的『即兴剧情大纲』，"
+                "请根据下面的当前剧情，生成一条给角色扮演模型参考的『随机故事路线』，"
                 "并概括此刻的场景与地点。\n"
                 "要求：\n"
-                "1. outline 只写 1～3 句、40～90 字左右，是一个可能自然发生的小场景或小意外灵感，"
-                "例如突然下雨、临时遇人、电话/消息响起、物件或行程小状况、临时改道等。\n"
-                "2. 只是可选灵感，不是固定剧本；不要写成命令，不要让角色一定执行，"
-                "也不要预设伽伽的反应。\n"
-                "3. 必须贴合当前阶段、地点与人物关系，不得跳时间、不得提前推进固定主线节点，"
+                "1. outline 只写 2～3 句、60～110 字，必须是一条由苏知晚亲自发起、亲自执行、并带着伽伽一起卷入的随机小事件/小意外路线："
+                "写清【发生什么】→【苏知晚当场做出什么主动行动】→【她要把局面带向哪里】。\n"
+                "   例如：陌生来电 → 苏知晚当场接起并替对方定下见面时间/地点，挂断就发动车子带伽伽过去；"
+                "或临时遇人 → 她当场应下邀请并直接替伽伽做了安排、让她跟上。"
+                "不要只写「电话响了」「有人来访」这种半截事件。\n"
+                "2. 路线必须由苏知晚主导：她是发起者、执行者和带路人，不能把决定权或推进责任抛给伽伽。"
+                "禁止写成「电话响了/有人问……接下来看伽伽怎么回应」这种把事件交给对方接球的形式，"
+                "也不要预设伽伽一定服从或她的具体反应。\n"
+                "3. 苏知晚可以强行带走、单方面安排、替对方做决定、先斩后奏、当场试探或设套，不必事先征求伽伽同意。\n"
+                "4. 必须贴合当前阶段、地点与人物关系，不得跳时间、不得提前推进固定主线节点，"
                 "不得篡改已发生事实或新增未确认设定。\n"
-                "4. 不要露骨或违法违规内容。\n"
-                "5. location 写此刻人物所在的具体地点（如「学校办公室」「家里客厅」「车里」）；"
+                "5. 不要露骨或违法违规内容。\n"
+                "6. location 写此刻人物所在的具体地点（如「学校办公室」「家里客厅」「车里」）；"
                 "scene 写一句当前这一刻的短场景描述（谁在哪、在做什么，20 字以内）；"
                 "必须根据最近对话判断，刚换了地方就更新，判断不出就留空字符串，不要编造。\n"
-                "6. 只输出 JSON："
+                "7. 只输出 JSON："
                 '{\"outline\":\"...\",\"location\":\"学校办公室\",\"scene\":\"办公室走廊里等人\"}。\n\n'
                 f"已知剧情阶段/地点（旧的，可能为空）：\n{chr(10).join(plot_lines) or '（未填写）'}\n\n"
                 f"滚动摘要：\n{summary or '（暂无摘要）'}\n\n"
@@ -631,8 +655,9 @@ class MamaStoryPlugin(Star):
                     provider.text_chat(
                         prompt=prompt,
                         system_prompt=(
-                            "你是妈妈的故事的即兴剧情大纲与场景概括器。只输出 JSON，"
-                            "只依据给出的事实，不编造地点；不替用户或角色做决定。"
+                            "你是妈妈的故事的随机故事路线与场景概括器。只输出 JSON，"
+                            "只依据给出的事实，不编造地点。路线必须由苏知晚主动执行并带伽伽入局，"
+                            "不要把事件抛给伽伽，也不要替伽伽决定反应。"
                         ),
                         contexts=[],
                     ),
@@ -952,7 +977,7 @@ class MamaStoryPlugin(Star):
 
 
     def _is_blocked_umo(self, unified_msg_origin: str) -> bool:
-        raw = str(self.config.get("blocked_platforms", "dafeiyu2") or "dafeiyu2")
+        raw = str(self.config.get("blocked_platforms", "") or "")
         blocked = {p.strip().lower() for p in raw.split(",") if p.strip()}
         tenant = str(unified_msg_origin or "").split(":")[0].strip().lower()
         return bool(tenant and tenant in blocked)
@@ -989,6 +1014,168 @@ class MamaStoryPlugin(Star):
             return "妈妈的故事：无法获取当前会话（身份格式不正确），未执行。"
         return None
 
+    # ---------- Story → 妈妈多媒体 视觉桥接（默认关闭，保守触发） ----------
+    _VISUAL_COOLDOWN_SECONDS = 1800  # 与豆包绘图默认 30 分钟全局冷却保持一致
+
+    def _visual_bridge_enabled(self) -> bool:
+        return bool(self.config.get("visual_bridge_enabled", False))
+
+    @staticmethod
+    def _visual_character_from_label(label: str) -> str | None:
+        key = str(label or "").strip()
+        if not key:
+            return None
+        lowered = key.lower()
+        if lowered in ALLOWED_CHARACTERS:
+            return lowered
+        return {"伽伽": "gaga", "苏知晚": "suzhiwan", "双人": "duo"}.get(key)
+
+    def _format_visual_test_result(
+        self,
+        result: dict[str, Any],
+        *,
+        character: str,
+        prompt: str,
+    ) -> str:
+        success = bool(result.get("success"))
+        lines = [
+            "妈妈的故事 · 配图测试（仅验证链路，不写故事状态与长期记忆）",
+            f"结果：{'成功' if success else '失败'}",
+            f"人物：{character}",
+            f"请求 ID：{result.get('request_id') or '无'}",
+        ]
+        if not success:
+            lines.append(f"错误码：{result.get('error_code') or '未提供'}")
+            lines.append(f"错误：{result.get('error') or '未提供'}")
+            missing = result.get("missing_assets")
+            if isinstance(missing, list) and missing:
+                lines.append("缺失素材：" + ", ".join(str(item) for item in missing))
+            return "\n".join(lines)
+        kind_label = str(result.get("prompt_kind_label") or "").strip()
+        if kind_label:
+            lines.append(f"固定提示词：{kind_label}")
+        if result.get("fixed_applied") is not None:
+            lines.append(f"固定提示词已应用：{'是' if result.get('fixed_applied') else '否'}")
+        if result.get("model"):
+            lines.append(f"模型：{result.get('model')}")
+        paths = result.get("image_paths")
+        if not isinstance(paths, list) or not paths:
+            single = result.get("image_path")
+            paths = [single] if single else []
+        if paths:
+            lines.append("图片路径：")
+            for path in paths:
+                lines.append(f"- {path}")
+        else:
+            lines.append(f"提示词：{prompt}")
+        return "\n".join(lines)
+
+    async def _handle_visual_test_command(self, args: list[str]) -> str:
+        """管理员测试入口：完整走 story -> visual_client -> multimedia.visual_api -> doubao_painter。"""
+        if not self._visual_bridge_enabled():
+            return (
+                "妈妈的故事：视觉桥接总开关未开启（visual_bridge_enabled=false），"
+                "未发起绘图请求。请先在插件配置中开启后再测试。"
+            )
+        if not args:
+            return "用法：妈妈故事 配图测试 <伽伽|苏知晚|双人> <剧情描述>"
+        character = self._visual_character_from_label(args[0])
+        if character is None:
+            return (
+                "妈妈的故事：配图测试的人物只能是「伽伽」「苏知晚」或「双人」，"
+                "未发起绘图请求。"
+            )
+        prompt = " ".join(args[1:]).strip()
+        if not prompt:
+            return "用法：妈妈故事 配图测试 <伽伽|苏知晚|双人> <剧情描述>"
+        if self._visual is None:
+            return "妈妈的故事：视觉桥接客户端未初始化，未发起绘图请求。"
+        request_id = "story_visual_test_" + uuid.uuid4().hex[:12]
+        # 测试请求同样占用 30 分钟本地冷却，避免随后的剧情钩子紧接着再次触发。
+        self._visual_last_request_monotonic = time.monotonic()
+        result = await self._visual.request_visual(
+            prompt=prompt,
+            characters=character,
+            image_ids=None,
+            request_id=request_id,
+        )
+        return self._format_visual_test_result(
+            result,
+            character=character,
+            prompt=prompt,
+        )
+
+    async def maybe_request_scene_visual(
+        self,
+        prompt: str,
+        characters: str,
+        *,
+        image_ids: list[str] | None = None,
+        trigger: str = "scene",
+        request_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """预留的剧情配图触发钩子：默认关闭、遵守 30 分钟全局冷却、失败不打扰对话。
+
+        仅在 ``visual_bridge_enabled=true``、妈妈多媒体 ``visual_api`` 可用且不在
+        冷却期时发起一次视觉请求；未开启 / 未加载 / 冷却中均静默记日志并返回
+        ``None``。成功返回底层结果；其它失败原样返回底层结果（保留 error_code /
+        error）。本钩子不写任何故事状态或长期记忆，也不向对话层抛异常。
+        """
+        if not self._visual_bridge_enabled():
+            self.logger.debug("Visual scene request skipped: visual_bridge_enabled=false")
+            return None
+        if self._visual is None or not self._visual.available():
+            self.logger.info(
+                "Visual scene request skipped: multimedia visual_api unavailable"
+            )
+            return None
+        now = time.monotonic()
+        last = self._visual_last_request_monotonic
+        if last is not None and now - last < self._VISUAL_COOLDOWN_SECONDS:
+            remaining = max(0, int(self._VISUAL_COOLDOWN_SECONDS - (now - last)))
+            self.logger.info(
+                "Visual scene request skipped: cooldown remaining %ss (trigger=%s)",
+                remaining,
+                trigger,
+            )
+            return None
+        if not isinstance(prompt, str) or not prompt.strip():
+            self.logger.info("Visual scene request skipped: empty prompt")
+            return None
+        if not isinstance(characters, str) or characters not in ALLOWED_CHARACTERS:
+            self.logger.info(
+                "Visual scene request skipped: invalid characters=%r", characters
+            )
+            return None
+        if request_id is None:
+            request_id = f"story_visual_{trigger}_{uuid.uuid4().hex[:10]}"
+        self._visual_last_request_monotonic = now
+        try:
+            result = await self._visual.request_visual(
+                prompt=prompt.strip(),
+                characters=characters,
+                image_ids=image_ids,
+                request_id=request_id,
+            )
+        except Exception:
+            self.logger.warning("Visual scene request failed unexpectedly", exc_info=True)
+            return None
+        if not isinstance(result, dict):
+            self.logger.info("Visual scene request skipped: invalid bridge result")
+            return None
+        error_code = str(result.get("error_code") or "")
+        if not result.get("success"):
+            self.logger.info(
+                "Visual scene request not completed: trigger=%s error_code=%s error=%s",
+                trigger,
+                error_code or "UNKNOWN",
+                result.get("error") or "",
+            )
+            # 底层明确返回全局冷却时静默跳过，不重复发起请求。
+            if error_code == "COOLDOWN":
+                return None
+        return result
+
     async def _dispatch(self, unified_msg_origin: str, text: str) -> str:
         if not unified_msg_origin or not str(unified_msg_origin).strip():
             return "妈妈的故事：无法获取当前会话，未执行。"
@@ -1010,6 +1197,8 @@ class MamaStoryPlugin(Star):
 
         if action in {"帮助", "help", "?", "status", "状态"}:
             return await self._help() if action in {"帮助", "help", "?"} else self._status_text(await self._status_data(unified_msg_origin))
+        if action in {"配图测试", "visual_test"}:
+            return await self._handle_visual_test_command(list(args))
         if action in {"测试", "test"}:
             return "妈妈的故事：测试沙盒已移除，请直接使用「妈妈故事 创建并切换 <标题>」或「妈妈故事 切换 <story_id>」。"
         if action in {"列表", "list"}:
@@ -1556,6 +1745,9 @@ class MamaStoryPlugin(Star):
             "妈妈故事 快照 校验 <snapshot_id> [story_id]\n"
             "妈妈故事 快照 恢复 <snapshot_id>        （只显示警告）\n"
             "妈妈故事 快照 恢复 <snapshot_id> 确认   （二次确认后执行）\n"
+            "\n"
+            "妈妈的故事 · 视觉桥接（总开关 visual_bridge_enabled 默认关闭）\n"
+            "妈妈故事 配图测试 <伽伽|苏知晚|双人> <剧情描述>   （仅验证链路，不写故事与记忆）\n"
             "\n"
             "苏知晚 · 成长命令\n"
             "/成长 审批 开｜关｜状态\n"

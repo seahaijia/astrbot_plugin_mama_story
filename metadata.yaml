@@ -1,8 +1,8 @@
 name: astrbot_plugin_mama_story
 display_name: 妈妈的故事
 author: 伽伽
-version: "1.3.1"
-desc: 妈妈的故事 1.3.0：统一管理页视觉与线性 SVG 图标；配套妈妈专属记忆改名 astrbot_plugin_mama_memory；保留 1.2.5 阶段解析、成长反思跳过规则与 plot 自动回写。
+version: "1.3.2"
+desc: 妈妈的故事 1.3.2：新增 Story → 妈妈多媒体视觉桥接客户端（visual_client.py，经 visual_api 版本校验与错误透传，不改动其它插件），新增默认关闭的 visual_bridge_enabled 总开关与管理员配图测试入口/预留剧情配图钩子；静态前缀故事规则补丁要求苏知晚主动抛出的随机事件当轮或下一轮交代身份、来意与关键内容并推进到伽伽只需回应的节点，禁止留白甩给用户续写或复读。
 repo: https://github.com/seahaijia/astrbot_plugin_mama_story
 category: ai_context
 astrbot_version: ">=4.29.3,<5"

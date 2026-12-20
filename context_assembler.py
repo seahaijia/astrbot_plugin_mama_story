@@ -222,6 +222,10 @@ class RulesProvider(BaseProvider):
             "只把已确认事实当作事实；候选事件默认未发生，不得写成既成剧情。"
             "不要自动把模型推测升级为事实，也不要修改故事状态。"
             "严格区分当前剧情状态、历史事实和摘要加速层。"
+            "凡由你主动抛出的随机事件/突发状况（陌生来电、短信、敲门、偶遇等），"
+            "必须在当前或下一轮直接交代对方身份、来意与关键内容，"
+            "推进到伽伽只需回应的具体节点；"
+            "严禁留白甩给用户续写，严禁在同一动作/问句上复读。"
         )
         return [ContextItem("Rules", content, self.base_priority, "rules", estimate_tokens(content), "rules:v4")]
 

@@ -66,9 +66,9 @@
   },
   "blocked_platforms": {
     "description": "屏蔽的平台 ID（不进入 Story）",
-    "hint": "逗号分隔，默认屏蔽 dafeiyu2。",
+    "hint": "逗号分隔；留空表示不屏蔽任何平台。",
     "type": "string",
-    "default": "dafeiyu2"
+    "default": ""
   },
   "improv_outline_enabled": {
     "description": "启用即兴剧情大纲（替代旧的临场自由空间 free_play_mode）",
@@ -92,5 +92,11 @@
     "hint": "只读内置 13 条写作素材：冲突动作、伸手与触碰、面部表情、眼神、日常便服与制服、迟疑、紧张、对白、睡眠与苏醒、调侃口吻、内心独白、叙事技法基线、节奏控制。按本轮对话关键词最多命中 2 条，放入动态尾巴，不进入固定前缀；不需要编辑，可在这里一键开启或关闭。",
     "type": "bool",
     "default": true
+  },
+  "visual_bridge_enabled": {
+    "description": "启用 Story → 妈妈多媒体视觉桥接（总开关，默认关闭）",
+    "hint": "默认关闭。开启后管理员可用「妈妈故事 配图测试 <伽伽|苏知晚|双人> <剧情描述>」完整验证 story → visual_client → 妈妈多媒体 visual_api → 豆包绘图链路（仅验证，不写故事状态与长期记忆）；剧情自动配图钩子也遵守豆包绘图 30 分钟全局冷却，multimedia 未加载或冷却中静默跳过。",
+    "type": "bool",
+    "default": false
   }
 }

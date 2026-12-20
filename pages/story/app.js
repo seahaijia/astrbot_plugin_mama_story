@@ -144,7 +144,7 @@
     if (!state.umo && data.current_umo) state.umo = data.current_umo;
     if (state.umo) sel.value = state.umo;
 
-    $("#conn-status").textContent = `Story v${data.version || "1.3.0"} · ${data.memory_ok ? "Memory 已连接" : "Memory 未连接"}`;
+    $("#conn-status").textContent = `Story v${data.version || "1.3.2"} · ${data.memory_ok ? "Memory 已连接" : "Memory 未连接"}`;
     const pill = $("#active-script-pill");
     if (data.active_script_id) {
       pill.textContent = `绿灯剧本：${data.active_script_id}`;
